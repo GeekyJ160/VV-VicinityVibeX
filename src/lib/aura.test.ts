@@ -10,6 +10,9 @@ import {
   distanceBand,
   signalActive,
   signalIntent,
+  SIGNAL_EXPIRY_CHECK_MS,
+  nextSignalExpiryAt,
+  signalExpiryDelayMs,
 } from "./aura.ts";
 import { SEED_PHOTOS } from "./seed-photos.ts";
 
@@ -56,4 +59,37 @@ test("distance bands are fuzzy neighborhoods, not pins", () => {
   assert.equal(distanceBand("Deep Ellum", "Deep Ellum"), "near");
   assert.equal(distanceBand("Deep Ellum", "Downtown Fort Worth"), "far");
   assert.equal(distanceBand("Terrell", "Deep Ellum"), "far");
+});
+
+test("expiry re-check is scheduled for the soonest live signal", () => {
+  const now = Date.parse("2026-12-25T20:00:00.000Z");
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const signals = [
+    { signalIntent: "greenlight", signalUntil: at(10 * 60_000) },
+    { signalIntent: "afterglow", signalUntil: at(5_000) },
+    { signalIntent: "golden-hour", signalUntil: at(-1_000) },
+    { signalIntent: "off", signalUntil: at(1_000) },
+    { signalIntent: "greenlight", signalUntil: "not-a-date" },
+    { signalIntent: "greenlight", signalUntil: null },
+  ];
+  assert.equal(nextSignalExpiryAt(signals, now), now + 5_000);
+  // Just after that expiry, not at the periodic interval.
+  assert.equal(signalExpiryDelayMs(signals, now), 5_250);
+  // Once it has passed, the same person is no longer live at the new "now"
+  // and the next re-check targets the following expiry (capped).
+  assert.equal(signalActive(signals[1], now + 5_250), false);
+  assert.equal(signalExpiryDelayMs(signals, now + 5_250), SIGNAL_EXPIRY_CHECK_MS);
+});
+
+test("expiry re-check falls back to the periodic interval with no live signals", () => {
+  const now = Date.parse("2026-12-25T20:00:00.000Z");
+  assert.equal(nextSignalExpiryAt([], now), null);
+  assert.equal(signalExpiryDelayMs([], now), SIGNAL_EXPIRY_CHECK_MS);
+  assert.equal(
+    signalExpiryDelayMs(
+      [{ signalIntent: "greenlight", signalUntil: new Date(now - 1).toISOString() }],
+      now,
+    ),
+    SIGNAL_EXPIRY_CHECK_MS,
+  );
 });

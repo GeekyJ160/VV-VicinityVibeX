@@ -517,6 +517,42 @@ export function signalActive(
   );
 }
 
+// How often an open Radar re-checks expiry even when nothing is about to
+// expire (also covers clock changes and timers throttled in a background
+// tab). When a signal expires sooner, the re-check is scheduled for just
+// after that moment instead, so it goes dark on time.
+export const SIGNAL_EXPIRY_CHECK_MS = 30_000;
+
+type SignalClock = { signalIntent: string; signalUntil: string | null };
+
+/** Earliest future expiry among live signals, or null if none are live. */
+export function nextSignalExpiryAt(
+  signals: Iterable<SignalClock>,
+  now = Date.now(),
+): number | null {
+  let next: number | null = null;
+  for (const p of signals) {
+    if (signalIntent(p.signalIntent) === null || p.signalUntil === null) continue;
+    const until = new Date(p.signalUntil).getTime();
+    if (!Number.isFinite(until) || until <= now) continue;
+    if (next === null || until < next) next = until;
+  }
+  return next;
+}
+
+/**
+ * Delay until Radar should next re-evaluate which signals are live: just
+ * after the soonest expiry, capped at the periodic check interval.
+ */
+export function signalExpiryDelayMs(
+  signals: Iterable<SignalClock>,
+  now = Date.now(),
+): number {
+  const next = nextSignalExpiryAt(signals, now);
+  if (next === null) return SIGNAL_EXPIRY_CHECK_MS;
+  return Math.min(SIGNAL_EXPIRY_CHECK_MS, Math.max(250, next - now + 250));
+}
+
 // Fuzzy proximity: neighborhood centroids only, banded. Never a pin, never
 // a direction — radar dot angle is layout, not bearing.
 export type DistanceBand = "near" | "mid" | "far";

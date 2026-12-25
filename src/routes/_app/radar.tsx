@@ -4,10 +4,12 @@ import { Radio } from "lucide-react";
 import { getNearby, setSignal } from "@/lib/aura-api";
 import {
   BAND_LABEL,
+  SIGNAL_EXPIRY_CHECK_MS,
   SIGNAL_HOURS,
   SIGNAL_INTENTS,
   distanceBand,
   signalActive,
+  signalExpiryDelayMs,
   type DistanceBand,
   type MapEvent,
   type MapPerson,
@@ -39,6 +41,35 @@ function Radar() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<MapPerson | null>(null);
+  // Expiry is time-driven, not data-driven: without a ticking "now", a
+  // signal that lapses while Radar stays open would keep glowing until
+  // the next navigation or filter change.
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const signals = [
+      ...people,
+      ...(me ? [me] : []),
+      ...(selected ? [selected] : []),
+    ];
+    // Wake just after the soonest expiry (capped at the periodic check),
+    // keep a periodic re-check as a backstop, and re-check immediately
+    // when the tab becomes visible/focused again after timer throttling.
+    const timeout = setTimeout(tick, signalExpiryDelayMs(signals));
+    const interval = setInterval(tick, SIGNAL_EXPIRY_CHECK_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearTimeout(timeout);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", tick);
+    };
+  }, [people, me, selected, now]);
 
   useEffect(() => {
     void getNearby()
@@ -55,10 +86,13 @@ function Radar() {
     () =>
       people.filter(
         (p) =>
-          signalActive(p) && (filter === "all" || p.signalIntent === filter),
+          signalActive(p, now) &&
+          (filter === "all" || p.signalIntent === filter),
       ),
-    [people, filter],
+    [people, filter, now],
   );
+
+  const selectedLive = selected !== null && signalActive(selected, now);
 
   async function choose(intent: string) {
     if (busy) return;
@@ -71,7 +105,7 @@ function Radar() {
     }
   }
 
-  const mySignal = me && signalActive(me) ? me.signalIntent : "off";
+  const mySignal = me && signalActive(me, now) ? me.signalIntent : "off";
 
   return (
     <div className="flex flex-col px-4 pt-4">
@@ -127,7 +161,7 @@ function Radar() {
           className="mt-3 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
           aria-label="Tonight's plan"
         />
-        {me && signalActive(me) && (
+        {me && signalActive(me, now) && (
           <p className="mt-2 text-xs text-muted">
             Live until {new Date(me.signalUntil!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.
             Tap your color again after editing the plan to refresh it.
@@ -203,7 +237,7 @@ function Radar() {
       {selected && me && (
         <section className="mt-4 rounded-xl border border-border bg-elevated p-4">
           <div className="flex items-center gap-3">
-            <AuraRing intent={selected.signalIntent} active>
+            <AuraRing intent={selected.signalIntent} active={selectedLive}>
               <VibeOrb primary={selected.primary} secondary={selected.secondary} saturation={selected.saturation} brightness={selected.brightness} />
             </AuraRing>
             <div>
@@ -216,7 +250,13 @@ function Radar() {
             </div>
           </div>
           <div className="mt-3">
-            <SignalBadge intent={selected.signalIntent} note={selected.signalNote} />
+            {selectedLive ? (
+              <SignalBadge intent={selected.signalIntent} note={selected.signalNote} />
+            ) : (
+              <p className="text-xs text-muted">
+                Signal ended — this aura has gone dark.
+              </p>
+            )}
           </div>
           <Button asChild size="sm" className="mt-3">
             <Link to="/people/$userId" params={{ userId: selected.userId }}>View profile</Link>

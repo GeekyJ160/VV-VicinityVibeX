@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import {
   MATCH_THRESHOLD,
   compatibilityScore,
@@ -7,6 +7,9 @@ import {
   emptyDimensions,
   sharedDimensions,
   universeName,
+  distanceBand,
+  signalActive,
+  signalIntent,
 } from "./aura.ts";
 import { SEED_PHOTOS } from "./seed-photos.ts";
 
@@ -31,4 +34,26 @@ describe("Vibe DNA", () => {
     assert.equal(SEED_PHOTOS["seed-ren"], "/people/ren.jpg");
     assert.equal(universeName("food-lab"), "Food Lab");
   });
+});
+
+
+test("signal taxonomy is honest: afterglow is not dating", () => {
+  assert.equal(signalIntent("afterglow")?.dating, false);
+  assert.match(signalIntent("afterglow")?.meaning ?? "", /not dating/);
+  assert.equal(signalIntent("greenlight")?.dating, true);
+  assert.equal(signalIntent("bogus"), null);
+});
+
+test("signals expire", () => {
+  const past = new Date(Date.now() - 1000).toISOString();
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  assert.equal(signalActive({ signalIntent: "greenlight", signalUntil: past }), false);
+  assert.equal(signalActive({ signalIntent: "greenlight", signalUntil: future }), true);
+  assert.equal(signalActive({ signalIntent: "off", signalUntil: future }), false);
+});
+
+test("distance bands are fuzzy neighborhoods, not pins", () => {
+  assert.equal(distanceBand("Deep Ellum", "Deep Ellum"), "near");
+  assert.equal(distanceBand("Deep Ellum", "Downtown Fort Worth"), "far");
+  assert.equal(distanceBand("Terrell", "Deep Ellum"), "far");
 });

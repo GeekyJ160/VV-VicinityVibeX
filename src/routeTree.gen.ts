@@ -19,6 +19,7 @@ import { Route as AppDiscoverRouteImport } from './routes/_app/discover'
 import { Route as AppMapRouteImport } from './routes/_app/map'
 import { Route as AppMatchesRouteImport } from './routes/_app/matches'
 import { Route as AppMeRouteImport } from './routes/_app/me'
+import { Route as AppRadarRouteImport } from './routes/_app/radar'
 import { Route as AppUniversesRouteImport } from './routes/_app/universes'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
 import { Route as AppPeopleUserIdRouteImport } from './routes/_app/people.$userId'
@@ -75,6 +76,11 @@ const AppMeRoute = AppMeRouteImport.update({
   path: '/me',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRadarRoute = AppRadarRouteImport.update({
+  id: '/radar',
+  path: '/radar',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppUniversesRoute = AppUniversesRouteImport.update({
   id: '/universes',
   path: '/universes',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/map': typeof AppMapRoute
   '/matches': typeof AppMatchesRoute
   '/me': typeof AppMeRoute
+  '/radar': typeof AppRadarRoute
   '/universes': typeof AppUniversesRouteWithChildren
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/people/$userId': typeof AppPeopleUserIdRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/map': typeof AppMapRoute
   '/matches': typeof AppMatchesRoute
   '/me': typeof AppMeRoute
+  '/radar': typeof AppRadarRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/people/$userId': typeof AppPeopleUserIdRoute
   '/universes/$universeId': typeof AppUniversesUniverseIdRoute
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/_app/map': typeof AppMapRoute
   '/_app/matches': typeof AppMatchesRoute
   '/_app/me': typeof AppMeRoute
+  '/_app/radar': typeof AppRadarRoute
   '/_app/universes': typeof AppUniversesRouteWithChildren
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/people/$userId': typeof AppPeopleUserIdRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/map'
     | '/matches'
     | '/me'
+    | '/radar'
     | '/universes'
     | '/chat/$chatId'
     | '/people/$userId'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/map'
     | '/matches'
     | '/me'
+    | '/radar'
     | '/chat/$chatId'
     | '/people/$userId'
     | '/universes/$universeId'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/_app/map'
     | '/_app/matches'
     | '/_app/me'
+    | '/_app/radar'
     | '/_app/universes'
     | '/_app/chat/$chatId'
     | '/_app/people/$userId'
@@ -294,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMeRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/radar': {
+      id: '/_app/radar'
+      path: '/radar'
+      fullPath: '/radar'
+      preLoaderRoute: typeof AppRadarRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/universes': {
       id: '/_app/universes'
       path: '/universes'
@@ -358,6 +377,7 @@ interface AppRouteChildren {
   AppMapRoute: typeof AppMapRoute
   AppMatchesRoute: typeof AppMatchesRoute
   AppMeRoute: typeof AppMeRoute
+  AppRadarRoute: typeof AppRadarRoute
   AppUniversesRoute: typeof AppUniversesRouteWithChildren
   AppChatChatIdRoute: typeof AppChatChatIdRoute
   AppPeopleUserIdRoute: typeof AppPeopleUserIdRoute
@@ -368,6 +388,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMapRoute: AppMapRoute,
   AppMatchesRoute: AppMatchesRoute,
   AppMeRoute: AppMeRoute,
+  AppRadarRoute: AppRadarRoute,
   AppUniversesRoute: AppUniversesRouteWithChildren,
   AppChatChatIdRoute: AppChatChatIdRoute,
   AppPeopleUserIdRoute: AppPeopleUserIdRoute,

@@ -48,6 +48,9 @@ type ProfileRow = {
   visibility: string;
   verified: boolean;
   trusted_contact: string;
+  signal_intent?: string | null;
+  signal_until?: unknown;
+  signal_note?: string | null;
   is_seed: boolean;
   created_at: unknown;
   updated_at: unknown;
@@ -104,6 +107,9 @@ function mapProfile(row: ProfileRow, universes: string[]): Profile {
     visibility: row.visibility as Visibility,
     verified: Boolean(row.verified),
     trustedContact: row.trusted_contact,
+    signalIntent: (row.signal_intent as Profile["signalIntent"]) ?? "off",
+    signalUntil: row.signal_until ? toIso(row.signal_until) : null,
+    signalNote: row.signal_note ?? "",
     isSeed: Boolean(row.is_seed),
     universes,
     createdAt: toIso(row.created_at),
@@ -997,3 +1003,22 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+
+export const setSignal = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { intent: string; note?: string }) => input)
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const allowed = ["greenlight", "golden-hour", "afterglow", "off"];
+    const intent = allowed.includes(data.intent) ? data.intent : "off";
+    // Time-boxed by design: a signal is tonight, never a permanent status.
+    await sql`
+      update profiles set
+        signal_intent = ${intent},
+        signal_until = ${intent === "off" ? null : new Date(Date.now() + 4 * 3600_000).toISOString()},
+        signal_note = ${(data.note ?? "").trim().slice(0, 80)},
+        updated_at = now()
+      where user_id = ${context.userId}
+    `;
+    return loadProfile(context.userId);
+  });

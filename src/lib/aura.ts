@@ -251,6 +251,9 @@ export type Profile = {
   visibility: Visibility;
   verified: boolean;
   trustedContact: string;
+  signalIntent: SignalIntent;
+  signalUntil: string | null;
+  signalNote: string;
   isSeed: boolean;
   universes: string[];
   createdAt: string;
@@ -462,3 +465,76 @@ export function universeName(id: string) {
 }
 
 export const MATCH_THRESHOLD = 64;
+
+// --- Vicinity Signal: intent aura rings (Jay, Dec 25 2026) ---
+// A signal is opt-in, time-boxed, and honest by design: the color states
+// tonight's intent in plain words everywhere it renders, so nobody has to
+// decode a glow. "Red" explicitly means partnered and NOT dating — the
+// taxonomy never lets someone advertise availability they don't have.
+export const SIGNAL_INTENTS = [
+  {
+    id: "greenlight",
+    label: "Greenlight",
+    color: "#22e07a",
+    glow: "rgb(34 224 122 / 0.45)",
+    meaning: "Single and open to dating tonight",
+    dating: true,
+  },
+  {
+    id: "golden-hour",
+    label: "Golden hour",
+    color: "#f5c518",
+    glow: "rgb(245 197 24 / 0.45)",
+    meaning: "Open to dating, mainly out for the night's vibes",
+    dating: true,
+  },
+  {
+    id: "afterglow",
+    label: "Afterglow",
+    color: "#e0342f",
+    glow: "rgb(224 52 47 / 0.45)",
+    meaning: "Partnered — out for vibes, events and places only, not dating",
+    dating: false,
+  },
+] as const;
+
+export type SignalIntent = (typeof SIGNAL_INTENTS)[number]["id"] | "off";
+
+export const SIGNAL_HOURS = 4;
+
+export function signalIntent(id: string) {
+  return SIGNAL_INTENTS.find((s) => s.id === id) ?? null;
+}
+
+export function signalActive(
+  p: { signalIntent: string; signalUntil: string | null },
+  now = Date.now(),
+) {
+  return (
+    signalIntent(p.signalIntent) !== null &&
+    p.signalUntil !== null &&
+    new Date(p.signalUntil).getTime() > now
+  );
+}
+
+// Fuzzy proximity: neighborhood centroids only, banded. Never a pin, never
+// a direction — radar dot angle is layout, not bearing.
+export type DistanceBand = "near" | "mid" | "far";
+
+export const BAND_LABEL: Record<DistanceBand, string> = {
+  near: "Near · your side of town",
+  mid: "Mid · a short drive",
+  far: "Far · across the metroplex",
+};
+
+export function distanceBand(fromHood: string, toHood: string): DistanceBand {
+  const a = HOOD_GEO[fromHood];
+  const b = HOOD_GEO[toHood];
+  if (!a || !b) return "far";
+  const dLat = (a.lat - b.lat) * 69;
+  const dLng = (a.lng - b.lng) * 59;
+  const miles = Math.hypot(dLat, dLng);
+  if (miles < 4) return "near";
+  if (miles < 14) return "mid";
+  return "far";
+}

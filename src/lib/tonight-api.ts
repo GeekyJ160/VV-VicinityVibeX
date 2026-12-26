@@ -73,6 +73,64 @@ async function loadPlanRow(planId: string, viewerId: string) {
   return rows[0] ?? null;
 }
 
+/**
+ * The viewer's matching context, recomputed server-side: their live
+ * plan when they have one, otherwise their signal intent tonight.
+ * Mutations must use this — never trust that the list already filtered.
+ */
+async function loadViewerContext(userId: string) {
+  const profile = await loadProfile(userId);
+  if (!profile) return null;
+  const sql = await getSql();
+  const rows = await sql<PlanRow>`
+    select tp.*, pr.display_name, pr.emoji, pr.is_seed, pr.visibility,
+      null as interest_status, null as interest_chat_id, 0 as interested_count
+    from tonight_plans tp
+    join profiles pr on pr.user_id = tp.user_id
+    where tp.user_id = ${userId} and tp.status = 'active'
+      and tp.expires_at > now()
+    order by tp.starts_at asc
+    limit 1
+  `;
+  const mine = rows[0];
+  const now = Date.now();
+  return mine
+    ? {
+        intent: mine.intent,
+        neighborhood: mine.neighborhood,
+        startsAt: toIso(mine.starts_at),
+        endsAt: toIso(mine.ends_at),
+        vibeTags: parseTags(mine.vibe_tags),
+      }
+    : {
+        intent:
+          profile.signalIntent !== "off" &&
+          profile.signalUntil &&
+          new Date(profile.signalUntil).getTime() > now
+            ? profile.signalIntent
+            : "golden-hour",
+        neighborhood: profile.neighborhood,
+        startsAt: new Date(now).toISOString(),
+        endsAt: new Date(now + 4 * 3600_000).toISOString(),
+        vibeTags: [] as string[],
+      };
+}
+
+/** Intent + time eligibility of a plan for a viewer, checked at mutation time. */
+async function planEligibleFor(userId: string, row: PlanRow) {
+  const viewer = await loadViewerContext(userId);
+  if (!viewer) return false;
+  return (
+    planMatchScore(viewer, {
+      intent: row.intent,
+      neighborhood: row.neighborhood,
+      startsAt: toIso(row.starts_at),
+      endsAt: toIso(row.ends_at),
+      vibeTags: parseTags(row.vibe_tags),
+    }).score > 0
+  );
+}
+
 /** Create/reuse the match + chat for two users and seed it with the plan. */
 async function openPlanChat(
   ownerId: string,
@@ -349,6 +407,11 @@ export const expressPlanInterest = createServerFn({ method: "POST" })
     if (await isBlocked(context.userId, row.user_id)) {
       return { ok: false as const, error: "Unavailable." };
     }
+    // Compatibility is rechecked here, not just in the list: a stale
+    // tab must not express interest across incompatible intents.
+    if (!(await planEligibleFor(context.userId, row))) {
+      return { ok: false as const, error: "That plan doesn't match your intent tonight." };
+    }
     // Demo plans are labeled and never pretend a person responded.
     if (row.is_demo || row.is_seed) {
       return { ok: true as const, demo: true as const, matched: false as const };
@@ -418,16 +481,41 @@ export const respondPlanInterest = createServerFn({ method: "POST" })
       `;
       return { ok: true as const, matched: false as const };
     }
+    // Consent gate: chat opens only for someone who actually expressed
+    // interest in this plan and is still intent/time compatible.
+    // Claiming the pending row first means an owner can never open (or
+    // reopen) a chat with a person who never asked.
+    if (!(await planEligibleFor(data.userId, row))) {
+      return { ok: false as const, error: "That match is no longer compatible tonight." };
+    }
+    const claimed = await sql<{ user_id: string }>`
+      update tonight_plan_interests
+      set status = 'accepted', updated_at = now()
+      where plan_id = ${data.planId} and user_id = ${data.userId}
+        and status = 'interested'
+      returning user_id
+    `;
+    if (!claimed[0]) {
+      return { ok: false as const, error: "No pending interest from that person." };
+    }
     const chatId = await openPlanChat(
       context.userId,
       data.userId,
       row.title,
       row.neighborhood,
     );
-    if (!chatId) return { ok: false as const, error: "Could not open chat." };
+    if (!chatId) {
+      await sql`
+        update tonight_plan_interests
+        set status = 'interested', updated_at = now()
+        where plan_id = ${data.planId} and user_id = ${data.userId}
+          and status = 'accepted' and chat_id is null
+      `;
+      return { ok: false as const, error: "Could not open chat." };
+    }
     await sql`
       update tonight_plan_interests
-      set status = 'accepted', chat_id = ${chatId}, updated_at = now()
+      set chat_id = ${chatId}, updated_at = now()
       where plan_id = ${data.planId} and user_id = ${data.userId}
     `;
     return { ok: true as const, matched: true as const, chatId };

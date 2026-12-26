@@ -5,6 +5,7 @@ import { getDiscover, getMyProfile, swipe } from "@/lib/aura-api";
 import type { DiscoverCard, Profile } from "@/lib/aura";
 import { Button } from "@/components/ui/button";
 import { ProfileView } from "@/components/profile-view";
+import { TonightPlans } from "@/components/tonight-plans";
 import { VibeOrb } from "@/components/vibe-orb";
 import { cn } from "@/lib/utils";
 
@@ -84,6 +85,7 @@ function Discover() {
           You have seen everyone nearby who is open right now. Check your matches
           or sit in a universe.
         </p>
+        <div className="w-full max-w-sm text-left"><TonightPlans compact /></div>
         <Button className="mt-6" onClick={() => void navigate({ to: "/universes" })}>
           Open rooms
         </Button>
@@ -102,6 +104,8 @@ function Discover() {
         </div>
         <p className="text-xs tabular-nums text-subtle">{deck.length} open</p>
       </header>
+
+      <TonightPlans compact />
 
       {ghost ? (
         <p className="mb-3 rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-muted">

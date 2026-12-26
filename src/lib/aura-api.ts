@@ -134,7 +134,7 @@ async function universesFor(userIds: string[]) {
   return map;
 }
 
-async function loadProfile(userId: string): Promise<Profile | null> {
+export async function loadProfile(userId: string): Promise<Profile | null> {
   const sql = await getSql();
   const rows = await sql<ProfileRow>`
     select * from profiles where user_id = ${userId} limit 1
@@ -145,11 +145,11 @@ async function loadProfile(userId: string): Promise<Profile | null> {
   return mapProfile(row, uni.get(userId) ?? []);
 }
 
-function pairId(a: string, b: string) {
+export function pairId(a: string, b: string) {
   return [a, b].sort().join("__");
 }
 
-async function isBlocked(userId: string, otherId: string) {
+export async function isBlocked(userId: string, otherId: string) {
   const sql = await getSql();
   const rows = await sql<{ n: number }>`
     select count(*)::int as n from blocks
@@ -991,6 +991,8 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const sql = await getSql();
     const id = context.userId;
+    await sql`delete from tonight_plan_interests where user_id = ${id}`;
+    await sql`delete from tonight_plans where user_id = ${id}`;
     await sql`delete from event_rsvps where user_id = ${id}`;
     await sql`delete from universe_posts where user_id = ${id}`;
     await sql`delete from universe_members where user_id = ${id}`;

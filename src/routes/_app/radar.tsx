@@ -18,6 +18,7 @@ import {
 import { AuraRing, SignalBadge } from "@/components/aura-ring";
 import { VibeOrb } from "@/components/vibe-orb";
 import { Button } from "@/components/ui/button";
+import { TonightPlans } from "@/components/tonight-plans";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/radar")({ component: Radar });
@@ -263,6 +264,8 @@ function Radar() {
           </Button>
         </section>
       )}
+
+      <TonightPlans defaultNeighborhood={me?.neighborhood ?? "Deep Ellum"} />
 
       <section aria-label="Tonight nearby" className="mt-6">
         <h2 className="text-sm font-semibold">Tonight in your vicinity</h2>

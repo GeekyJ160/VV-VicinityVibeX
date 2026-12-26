@@ -38,3 +38,12 @@ export function latestCursor<T extends ChatLikeMessage>(
   }
   return max;
 }
+
+/** Advance only from a fetched batch, never from the rendered list or a send response. */
+export function advanceReceiveCursor<T extends ChatLikeMessage>(
+  previous: string | null,
+  received: T[],
+): string | null {
+  const latest = latestCursor(received);
+  return latest !== null && (previous === null || latest > previous) ? latest : previous;
+}

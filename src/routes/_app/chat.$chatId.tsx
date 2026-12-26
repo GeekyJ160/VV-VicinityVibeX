@@ -11,7 +11,7 @@ import {
 import {
   MAX_MESSAGE_LENGTH,
   POLL_INTERVAL_MS,
-  latestCursor,
+  advanceReceiveCursor,
   mergeMessages,
   validateMessageText,
 } from "@/lib/chat/live-chat";
@@ -34,6 +34,10 @@ export const Route = createFileRoute("/_app/chat/$chatId")({ component: ChatPage
 
 function ChatPage() {
   const { chatId } = Route.useParams();
+  return <ChatThread key={chatId} chatId={chatId} />;
+}
+
+function ChatThread({ chatId }: { chatId: string }) {
   const navigate = useNavigate();
   const me = useCurrentUser();
   const [other, setOther] = useState<Profile | null>(null);
@@ -47,8 +51,8 @@ function ChatPage() {
   const [missing, setMissing] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const messagesRef = useRef<LiveMessage[]>([]);
-  messagesRef.current = messages;
+  // Only received batches advance this cursor; send acknowledgements may skip unseen messages.
+  const receiveCursorRef = useRef<string | null>(null);
 
   async function reload() {
     const data = await getChat({ data: chatId });
@@ -56,15 +60,32 @@ function ChatPage() {
       setMissing(true);
       return;
     }
-    setOther(data.other);
-    setMessages(data.messages);
-    setCompat(data.compatibility);
-    setShared(data.sharedDimensions);
-    setMatchId(data.matchId);
+    // A reaction refresh must retain pending, failed and concurrently confirmed sends.
+    setMessages((cur) => mergeMessages(cur, data.messages));
   }
 
   useEffect(() => {
-    void reload().catch(() => setMissing(true));
+    let cancelled = false;
+    void getChat({ data: chatId })
+      .then((data) => {
+        if (cancelled) return;
+        if (!data) {
+          setMissing(true);
+          return;
+        }
+        receiveCursorRef.current = advanceReceiveCursor(null, data.messages);
+        setMessages(data.messages);
+        setCompat(data.compatibility);
+        setShared(data.sharedDimensions);
+        setMatchId(data.matchId);
+        setOther(data.other);
+      })
+      .catch(() => {
+        if (!cancelled) setMissing(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [chatId]);
 
   // Near-real-time: short-poll for new messages with a since-cursor (works on serverless).
@@ -76,13 +97,14 @@ function ChatPage() {
       if (cancelled) return;
       if (typeof document === "undefined" || document.visibilityState === "visible") {
         try {
-          const since = latestCursor(messagesRef.current, (m) => Boolean(m.status));
+          const since = receiveCursorRef.current;
           const res = await getChatMessagesSince({ data: { chatId, since } });
           if (cancelled) return;
           if (res.closed) {
             setMissing(true);
             return;
           }
+          receiveCursorRef.current = advanceReceiveCursor(receiveCursorRef.current, res.messages);
           setMessages((cur) => mergeMessages(cur, res.messages));
         } catch {
           // transient network error: try again next tick
